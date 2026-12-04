@@ -155,6 +155,14 @@ This project is part of SSB Project 36 of Stichting Speurwerk Bagger and builds 
 
 The full reference list is in the [thesis](docs/thesis.pdf).
 
+## Licence and citation
+
+The case template and scripts are released under the [MIT License](LICENSE). You may use, copy and adapt them, as long as you keep the copyright notice and licence text. The licence does not cover the thesis PDF or the figures in `docs/`, and it does not cover the custom solver, which is not included here.
+
+If you use this work, please cite the thesis:
+
+> J. T. Stap (2025). *Computational Modelling and Benchmarking Two-Phase CFD Models for Turbulent Slurry Flow in Horizontal Pipelines Above LDV.* MSc thesis, Delft University of Technology.
+
 ---
 
 © 2025–2026 Jelle Stap. The custom solver is confidential and not included.
