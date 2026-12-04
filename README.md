@@ -57,7 +57,7 @@ The model is validated against the pipe-loop experiments of Gillies et al. (2004
 <p align="center">
   <img src="docs/figures/pressure-gradient-vs-velocity.png" width="800" alt="Pressure gradient against bulk velocity: simulation points, Gillies et al. experimental data and empirical model curves">
   <br>
-  <em>Pressure gradient against bulk velocity for fine sand (d<sub>50</sub> = 90 µm, C<sub>vs</sub> = 0.19, D = 103 mm): simulations (open circles), the experiments of Gillies et al. (2004) and the empirical models. (Thesis Fig. 5.6)</em>
+  <em>Pressure gradient against bulk velocity for fine sand (d<sub>50</sub> = 90 µm, C<sub>vs</sub> = 0.19, D = 103 mm): simulations (open circles), the experiments of Gillies et al. (2004) and the empirical models (Wilson 4-component, Fuhrböter, Durand, ELM) as set out by Miedema (2019). (Thesis Fig. 5.6)</em>
 </p>
 
 - **Deviations grow with coarse particles and dense slurries.** The model predicts too little stratification (sand stays too well mixed) and over-predicts the pressure gradient. That error grows with velocity, concentration and particle size.
@@ -144,6 +144,17 @@ cd .. && ./scripts/check_and_postprocess_cases.sh all
 
 ---
 
-**Experimental data:** R. G. Gillies, C. A. Shook and J. Xu (2004), "Modelling heterogeneous slurry flows at high velocities", *The Canadian Journal of Chemical Engineering* 82(5), 1060–1065. [doi:10.1002/cjce.5450820523](https://doi.org/10.1002/cjce.5450820523)
+## Acknowledgements
+
+This project is part of SSB Project 36 of Stichting Speurwerk Bagger and builds on earlier research in that project by Thijs Schouten and Tariq Shajahan.
+
+## References
+
+- **Experimental data:** R. G. Gillies, C. A. Shook and J. Xu (2004), "Modelling heterogeneous slurry flows at high velocities", *The Canadian Journal of Chemical Engineering* 82(5), 1060–1065. [doi:10.1002/cjce.5450820523](https://doi.org/10.1002/cjce.5450820523)
+- **Empirical pressure-gradient models:** S. A. Miedema (2019), *Slurry Transport: Fundamentals, a Historical Overview and the Delft Head Loss & Limit Deposit Velocity Framework*, 2nd edition. [doi:10.5074/t.2019.002](https://doi.org/10.5074/t.2019.002)
+
+The full reference list is in the [thesis](docs/thesis.pdf).
+
+---
 
 © 2025–2026 Jelle Stap. The custom solver is confidential and not included.
