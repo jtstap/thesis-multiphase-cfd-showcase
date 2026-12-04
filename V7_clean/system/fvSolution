@@ -1,0 +1,178 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2412                                 |
+|   \\  /    A nd           | Web:      www.OpenFOAM.org                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "system";
+    object      fvSolution;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+/* ============================================================================
+   File README — fvSolution (v7_clean)
+   Purpose
+     - Defines linear/nonlinear solver choices, tolerances, and coupling
+       strategy (PIMPLE) for the case. These settings control stability,
+       convergence behaviour, and runtime.
+
+   Audience & runtime
+     - Windows 11 + WSL2 engineers with basic CFD/Linux. Run inside the
+       Apptainer container openfoam2412_Compiled.sif (not included) and
+       source OpenFOAM v2412 inside the shell.
+
+   How this file fits the pipeline
+     - Works with fvSchemes (discretisation) and controlDict (time/run control).
+     - Affects robustness of the pressure–velocity–phase coupling and the
+       convergence criteria per equation. Keep aligned with fvSchemes choices.
+
+   When to edit (safe knobs)
+     - Slightly tighten/loosen tolerances per field if convergence is too slow
+       or too loose. Keep relTol = 0 for strict absolute tolerance control when
+       using steady-style inner loops within PIMPLE.
+     - nCorrectors (in PIMPLE) may be raised to 3 in difficult transients,
+       acknowledging the runtime trade-off (see inline note below).
+
+   Do NOT change unless you know why
+     - MULES/alpha solver strategy decisions (stability-critical for phase
+       fraction transport).
+     - Keeping alpha relaxation at 1.0 (handled in relaxationFactors) to avoid
+       bleeding/smearing.
+     - Pressure solver structure (GAMG + settings) unless mesh/physics change.
+
+   Rationale (brief)
+     - p_rgh with GAMG + DIC smoother and limited agglomeration offers robust
+       pressure convergence on pipe meshes with moderate non-orthogonality.
+     - Symmetric Gauss–Seidel in smoothSolver for U, k/ε/ω, Theta balances cost
+       and stability under the chosen relaxation.
+     - PIMPLE with 1 outer corrector and 2 inner correctors strikes a balance
+       between stability and runtime in these slurry cases.
+
+
+   References
+     - See thesis (docs/thesis.pdf) for stability choices.
+   ========================================================================== */
+
+solvers
+{
+    // Phase fraction transport: alpha.* (slurry phases)
+    // Stability-critical; MULES-related settings kept conservative.
+    "alpha.*"
+    {
+      nAlphaCorr       2;      // Number of MULES corrections per PIMPLE iter
+      nAlphaSubCycles  1;      // Increase to 2 only if alphaCo hotspots appear
+      cAlpha           1;      // MULES compression coefficient (keep at 1)
+      MULESCorr        yes;    // Apply limiter correction
+      nLimiterIter     5;      // Iterations for limiter convergence
+      smoothLimiter    0.1;    // Small smoothing; reduces spurious oscillations
+      implicitPhasePressure yes; // Couple with phase pressure implicitly
+
+      // Linear solver for alpha-equation solve step
+      solver   smoothSolver;
+      smoother symGaussSeidel;
+      tolerance 1e-9;   // Tight tolerance to keep sharp interfaces
+      relTol    0;      // Absolute stopping criterion only
+      minIter   1;
+    }
+
+    // Dynamic pressure p_rgh (pressure correction)
+    p_rgh
+    {
+        solver          GAMG;      // Geometric-algebraic multigrid for pressure
+        smoother        DIC;       // Diagonal incomplete Cholesky smoother
+        tolerance       1e-8;      // Tight absolute tolerance
+        relTol          0;         // Enforce absolute convergence per pressure solve
+       
+	   // Optional stabilisers that are often beneficial on moderate grids
+        cacheAgglomeration on;     // Cache coarsening pattern
+        agglomerator     faceAreaPair; // Agglomerate based on face area pairing
+        mergeLevels      1;        // Mild coarsening to reduce cost
+    }
+
+    // Final pressure solve at the end of PIMPLE loop (inherits from p_rgh)
+    p_rghFinal
+    {
+        $p_rgh;
+        relTol          0;         // Keep strict absolute tolerance
+    }
+
+    // Velocities (both U-fields)
+    "U.*"
+    {
+        solver          smoothSolver;
+        smoother        symGaussSeidel;
+        tolerance       1e-5;   // Adequate for momentum with relaxation
+        relTol          0;
+        minIter         1;
+    }
+
+    // Enthalpy/internal energy (h or e fields)
+    "(h|e).*"
+    {
+        solver          smoothSolver;
+        smoother        symGaussSeidel;
+        tolerance       1e-6;   // Slightly tighter due to thermal coupling
+        relTol          0;
+        minIter         1;
+        maxIter         3;      // Cap iterations per linear solve
+    }
+
+    // Granular temperature (Theta) for particulate phase
+    "Theta.*"
+    {
+        solver          smoothSolver;
+        smoother        symGaussSeidel;
+        tolerance       1e-6;
+        relTol          0;
+        minIter         1;
+    }
+
+    // Turbulence variables (k, epsilon, omega)
+    "(k|epsilon|omega).*"
+    {
+        solver          smoothSolver;
+        smoother        symGaussSeidel;
+        tolerance       1e-5;
+        relTol          0;
+        minIter         1;
+    }
+
+}
+
+// Pressure–velocity coupling and outer corrector controls (PIMPLE)
+PIMPLE
+{
+  nOuterCorrectors 1;  // One outer loop per time step
+  nCorrectors      2;  // Two pressure–velocity corrections (1 is unstable; 3 adds ~50% runtime for ~0.003% gain)
+  nNonOrthogonalCorrectors 2; // Handle moderate non-orthogonality
+  pRefCell 0; pRefValue 1e5;   // Reference pressure to anchor p_rgh
+  faceMomentum yes;            // Stronger coupling of face momentum (helps stability)
+}
+
+// Under-relaxation
+relaxationFactors
+{
+    // Field-level relaxation (explicit damping per field)
+    fields
+    {
+        p_rgh 0.30;   // Pressure relaxation — stability vs. speed trade-off
+    }
+
+    // Equation-level relaxation (implicit damping of linear solves)
+    equations
+    {
+        "U.*"       0.50;  // Phase velocities — needed for stability
+        "alpha.*"   1.0;   // Volume fractions — CRITICAL: keep 1.0 to avoid bleeding
+        "Theta.*"   0.50;  // Granular temperature
+        "(k|epsilon|omega).*" 0.50; // Turbulence variables
+    }
+}
+
+
+// ************************************************************************* //

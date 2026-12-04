@@ -1,0 +1,79 @@
+```text
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2412                                  |
+|   \\  /    A nd           | Web:      www.OpenFOAM.org                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "system";
+    object      fvOptions;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+/* ============================================================================
+   File README — fvOptions (v7_clean)
+   Purpose
+     - Defines source terms and forcing options added to governing equations via
+       OpenFOAM’s fvOptions framework. Here we use mean-velocity forcing to
+       achieve a target bulk velocity in the domain for the water phase.
+
+   Audience & runtime
+     - Engineers on Windows 11 + WSL2 (basic CFD). Run inside Apptainer and
+       source OpenFOAM v2412 within the shell.
+
+   How this file fits the pipeline
+     - Works with `fvSchemes`/`fvSolution` and boundary conditions to regulate
+       the flow rate without prescribing patch velocities. It is particularly
+       convenient for closed/periodic-like domains or cyclic pipes where an
+       imposed bulk speed is desired.
+
+   When to edit (safe knobs)
+     - `Ubar` : set the target bulk velocity vector for the water phase. (Can be done via deployment.sh)
+     - `relaxation` : relaxation for the control law (0–1). Smaller → smoother
+       approach to target, larger → faster response but risk of oscillation.
+     - `valueFraction` (domain forcing): set fraction of domain to which forcing
+       is applied (1.0 = whole domain).
+
+   Do NOT change unless you know why
+     - `fields (U.water)` : forces only the carrier phase momentum; extending to
+       solids can distort two-phase coupling.
+     - `selectionMode all` : this config applies globally here; changing to a
+       subset requires consistent field/patch selections.
+
+
+   Rationale (brief)
+     - `meanVelocityForce` provides a robust feedback mechanism to reach a
+       prescribed bulk velocity without detailed inflow profiles.
+
+   References
+     - See thesis (docs/thesis.pdf) for the pressure
+       gradient reporting and operating conditions context.
+   ========================================================================== */
+
+
+
+// Enable whole-domain mean velocity forcing for U.water
+// Drives the bulk velocity to Ubar across the domain
+domainFlow
+{
+    type    meanVelocityForce;
+    active  on;                          // primary control ON by default
+    meanVelocityForceCoeffs
+    {
+        selectionMode all;               // apply throughout the selected region
+        fields       (U.water);          // force only the water phase momentum
+        Ubar         (4.5 0 0);          // target bulk velocity [m/s]
+        relaxation   0.1;                // feedback gain
+        valueFraction 1.0;               // fraction of domain where forcing acts
+    }
+}
+
+
+// ************************************************************************* //
+```

@@ -1,0 +1,202 @@
+
+/*--------------------------------*- OpenFOAM -*--------------------------------*\ 
+|                  postProcess dictionary for pMean gradient sampling           |
+\*-------------------------------------------------------------------------------*/
+
+FoamFile
+{
+    version   2.0;
+    format    ascii;
+    class     dictionary;
+    object    foamPostProcessDict;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+/* ============================================================================
+   File README — foamPostProcessDict (v7_clean)
+   Version: v2412
+
+   Purpose
+     - Orchestrates post-processing steps to read required fields, compute
+       the gradient of pMean, and sample along lines (sets) and a patch surface
+       for later analysis (e.g., dp/dx calculation, profiles).
+
+   Audience & runtime
+     - Engineers on Windows 11 + WSL2 (basic CFD). Run inside Apptainer and
+       source OpenFOAM v2412 within the shell.
+
+   How this file fits the pipeline
+     - Intended to be invoked via `postProcess -dict system/foamPostProcessDict
+       -time <latestOrSpecific>` as part of the post-processing step. The CSV
+       aggregation of dp/dx in scripts relies on sampling outputs produced here.
+
+   When to edit (safe knobs)
+     - `fields` lists in `readAll`, `sampleSets`, `sampleSurfaces` — add/remove
+       fields as needed (ensure they exist at the chosen time).
+     - `writeInterval` for `gradPMean`, `sampleSets`, `sampleSurfaces` — set to
+       1 for every time, or increase to skip outputs.
+     - Sampling geometry: `axis`, `start`, `end`, `nPoints` for sets; `patches`
+       for surfaces. Adjust to your domain size and measurement interests.
+
+   Do NOT change unless you know why
+     - Keep `gradPMean` acting on `pMean` as downstream tooling expects
+       `grad(pMean)` to exist and uses its x-component for dp/dx.
+     - Interpolation scheme `cellPoint` is chosen for a stable point sampling;
+       changing to `cell` or `point` may shift values; be consistent across runs.
+     - Field ordering in the `fields` entries determines column ordering in
+       sampled output files; downstream parsing assumes the documented order.
+
+   Rationale (brief)
+     - Explicitly reading `pMean` ensures the averaged pressure is available even
+       when not present in the latest time folder. `grad` function computes its
+       gradient for pressure-drop analysis along the pipe.
+
+
+   Usage examples (WSL2)
+       apptainer shell ../openfoam2412_Compiled.sif   # image not included in this repository
+       source /usr/lib/openfoam/openfoam2412/etc/bashrc
+       postProcess -dict system/foamPostProcessDict -time 20
+
+   References
+     - See thesis (docs/thesis.pdf) for how dp/dx is
+       interpreted and reported.
+   ========================================================================== */
+
+// RUN via: postProcess -dict system/foamPostProcessDict -time 20
+
+functions
+{
+    // Ensure key fields are available in memory (read from disk if present)
+    readAll
+    {
+        type        readFields;
+        libs        ("libfieldFunctionObjects.so");
+        fields      (U.particles U.water alpha.particles p);
+    }
+    
+    // Load time-averaged pressure pMean from disk (if available)
+    readPMean
+    {
+        type            readFields;
+        libs            ("libfieldFunctionObjects.so");
+        fields          (pMean);
+    }
+
+    // Compute and write grad(pMean) each time step requested
+    gradPMean
+    {
+        type            grad;
+        libs            ("libfieldFunctionObjects.so");
+        field           pMean;
+        writeControl    timeStep;
+        writeInterval   1;
+    }
+
+    // Sample sets (lines/points) through the domain
+    sampleSets
+    {
+        type            sets;
+        libs            ("libsampling.so");
+        writeControl    timeStep;
+        writeInterval   1;
+        interpolationScheme cellPoint;
+        setFormat       raw;
+        sets
+        (
+            vertical
+            {
+                type    uniform;
+                axis    z;
+                start   (0.0005 0 -0.0515);
+                end     (0.0005 0 0.0515);
+                nPoints 100;
+            }
+
+            centerline
+            {
+                type    uniform;
+                axis    x;
+                start   (0 0 0);
+                end     (0.02 0 0);
+                nPoints 100;
+            }
+
+            // Additional y-axis lines at various z-levels
+            plot1  { type uniform; axis y; start (0.0005 -0.019  0.019); end (0.0005 0.019  0.019); nPoints 20; }
+            plot2  { type uniform; axis y; start (0.0005 -0.019  0.017); end (0.0005 0.019  0.017); nPoints 20; }
+            plot3  { type uniform; axis y; start (0.0005 -0.019  0.015); end (0.0005 0.019  0.015); nPoints 20; }
+            plot4  { type uniform; axis y; start (0.0005 -0.019  0.013); end (0.0005 0.019  0.013); nPoints 20; }
+            plot5  { type uniform; axis y; start (0.0005 -0.019  0.011); end (0.0005 0.019  0.011); nPoints 20; }
+            plot6  { type uniform; axis y; start (0.0005 -0.019  0.009); end (0.0005 0.019  0.009); nPoints 20; }
+            plot7  { type uniform; axis y; start (0.0005 -0.019  0.007); end (0.0005 0.019  0.007); nPoints 20; }
+            plot8  { type uniform; axis y; start (0.0005 -0.019  0.005); end (0.0005 0.019  0.005); nPoints 20; }
+            plot9  { type uniform; axis y; start (0.0005 -0.019  0.003); end (0.0005 0.019  0.003); nPoints 20; }
+            plot10 { type uniform; axis y; start (0.0005 -0.019  0.001); end (0.0005 0.019  0.001); nPoints 20; }
+            plot11 { type uniform; axis y; start (0.0005 -0.019 -0.001); end (0.0005 0.019 -0.001); nPoints 20; }
+            plot12 { type uniform; axis y; start (0.0005 -0.019 -0.003); end (0.0005 0.019 -0.003); nPoints 20; }
+            plot13 { type uniform; axis y; start (0.0005 -0.019 -0.005); end (0.0005 0.019 -0.005); nPoints 20; }
+            plot14 { type uniform; axis y; start (0.0005 -0.019 -0.007); end (0.0005 0.019 -0.007); nPoints 20; }
+            plot15 { type uniform; axis y; start (0.0005 -0.019 -0.009); end (0.0005 0.019 -0.009); nPoints 20; }
+            plot16 { type uniform; axis y; start (0.0005 -0.019 -0.011); end (0.0005 0.019 -0.011); nPoints 20; }
+            plot17 { type uniform; axis y; start (0.0005 -0.019 -0.013); end (0.0005 0.019 -0.013); nPoints 20; }
+            plot18 { type uniform; axis y; start (0.0005 -0.019 -0.015); end (0.0005 0.019 -0.015); nPoints 20; }
+            plot19 { type uniform; axis y; start (0.0005 -0.019 -0.017); end (0.0005 0.019 -0.017); nPoints 20; }
+            plot20 { type uniform; axis y; start (0.0005 -0.019 -0.019); end (0.0005 0.019 -0.019); nPoints 20; }
+        );
+        fields (U.particles U.water alpha.particles p grad(pMean));
+    }
+
+    // Sample surfaces (patch sampling on outlet)
+    sampleSurfaces
+    {
+        type            surfaces;
+        libs            ("libsampling.so");
+        writeControl    timeStep;
+        writeInterval   1;
+        interpolationScheme cellPoint;
+        surfaceFormat   raw;
+        surfaces
+        (
+            surface
+            {
+                type        patch;
+                patches     (outlet);
+                interpolate true;
+                triangulate false;
+            }
+        );
+        fields (U.particles U.water alpha.particles p grad(pMean));
+    }
+}
+
+// fields          (U.particles U.water alpha.particles dispF Fdrag lift);
+// original by Thijs — dispF/Fdrag/lift omitted here because those fields are not
+// available in this case setup.
+
+/* 
+  Column Mapping for sample output file (e.g., centerline_alpha.particles_p_U.particles_U.water_grad(pMean).xy)
+
+  The order of fields is defined in the 'fields' entry of this dictionary:
+    fields (U.particles U.water alpha.particles p grad(pMean));
+
+  Each sampled point line contains the following columns:
+
+  | Column Index | Variable         | Description                               |
+  |--------------|------------------|-------------------------------------------|
+  | 0            | x                | Position along the pipe (streamwise)      |
+  | 1            | y                | Transverse position                        |
+  | 2            | z                | Spanwise position                           |
+  | 3 - 5        | U.particles      | Particle velocity: (Ux, Uy, Uz)           |
+  | 6 - 8        | U.water          | Water phase velocity: (Ux, Uy, Uz)        |
+  | 9            | alpha.particles  | Local particle volume fraction            |
+  | 10           | p                | Time-averaged pressure (pMean)            |
+  | 11 - 13      | grad(pMean)      | Pressure gradient vector (x, y, z)        |
+
+  Notes:
+  - Use column 11 (grad(pMean)_x) to compute dp/dx for pressure drop analysis.
+  - Multiply average grad(pMean)_x by pipe length to get Δp.
+  - Suitable for pump sizing using P = Q * Δp.
+*/
+
+// ************************************************************************* //
+

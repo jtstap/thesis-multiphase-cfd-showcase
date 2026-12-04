@@ -1,0 +1,134 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  2.3.0                                 |
+|   \\  /    A nd           | Web:      www.OpenFOAM.org                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "constant";
+    object      phaseProperties;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+phases (particles water);
+
+particles
+{
+    residualAlpha   1e-6;
+    diameterModel constant;
+    constantCoeffs
+    {
+        d               0.9e-4;
+    }
+
+    alphaMax        0.62;
+}
+
+water
+{
+
+    residualAlpha   0;
+
+    diameterModel constant;
+    constantCoeffs
+    {
+        d               1;
+    }
+}
+
+blending
+{
+    default
+    {
+        type            none;
+        residualAlpha   1e-3;
+        continuousPhase water;
+    }
+}
+
+sigma
+(
+    (particles and water) 0
+);
+
+aspectRatio
+(
+    (particles in water)
+    {
+        type            constant;
+		E0				1;
+    }
+
+);
+
+drag
+(
+    (particles in water)
+    {
+        type            DiFelice;
+        residualAlpha   1e-6;
+        residualRe      1e-3;
+        swarmCorrection
+        {
+            type        none;
+        }
+    }
+);
+
+virtualMass
+(
+    (particles in water)
+    {
+        type            Lamb;
+        //Cvm             0;
+    }
+);
+
+heatTransfer
+(
+    (particles in water)
+    {
+        type            RanzMarshall;
+    }
+);
+
+lift
+(
+	(particles in water)
+	{
+	type		rigidSphere; //moraga;
+	residualRe	0.0001;
+	}
+);
+
+wallLubrication
+(
+	(particles in water)
+	{
+	type		Antal;
+	Cw1			-0.104; // OpenFOAM’s implementation internally includes the velocity-dependent term (-0.06 u_r) when using the Antal model, so you do not set it explicitly.
+	Cw2			0.147;
+	}
+);
+
+turbulentDispersion
+(
+	(particles in water)
+	{
+	type		Burns;
+	sigma		1; // was 9
+	}
+);
+
+// Minimum allowable pressure
+pMin            0;
+
+
+
+
+// ************************************************************************* //

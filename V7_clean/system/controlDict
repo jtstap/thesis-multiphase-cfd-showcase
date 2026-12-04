@@ -1,0 +1,206 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2412                                  |
+|   \\  /    A nd           | Web:      www.OpenFOAM.org                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "system";
+    object      controlDict;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+/* ============================================================================
+   File README — controlDict (v7_clean)
+   Purpose
+     - Controls the time loop, write/output cadence, adjustable time step via
+       Courant limits, run-time function objects (averages, pressure gradient,
+       volume integrals), and residual-based early stopping criteria.
+
+   Audience & runtime
+     - Windows 11 + WSL2 engineers (basic CFD). Run inside Apptainer and source
+       OpenFOAM v2412 within the shell.
+
+   How this file fits the pipeline
+     - Works with `fvSchemes` (discretisation) and `fvSolution` (solvers, PIMPLE).
+       The `functions{}` section generates diagnostics used by post-processing
+       (e.g., dp/dx from `pressureGradient`, field averages for statistics).
+
+   When to edit (safe knobs)
+     - `endTime`, `writeInterval` for output management.
+     
+
+   Do NOT change unless you know why
+     - `application twoPhaseEulerFoamGK` (custom solver name expected by the
+       container). Use as-is unless switching solvers intentionally.
+	- `residualControl` tolerances if convergence is too strict/loose (relTol=0
+       keeps absolute tolerance only).
+	 - Courant controls: `maxCo`, `maxAlphaCo`, `maxDeltaT` — keep conservative.
+     - Keep `runTimeModifiable on` to allow safe tweaks while running; do not
+       hot-change stability-critical schemes or model coefficients mid-run.
+     - Function object names/fields consumed by scripts (pressure drop, averages).
+
+   Rationale (brief)
+     - Adjustable time step with `maxCo = 0.5` and `maxAlphaCo = 0.5` balances
+       stability and runtime for dense slurry; `maxDeltaT` caps large jumps.
+     - `fieldAverage` windows provide rolling statistics; `pressureGradient`
+       logs dp/dx each write interval for downstream scraping.
+
+   Placeholders (to fill later)
+     - User-editable list: which function objects to enable/disable per study.
+     - Expected diagnostics: trends in dp/dx, alpha range, and residual decay.
+
+   Usage (WSL2)
+       apptainer shell ../openfoam2412_Compiled.sif   # image not included in this repository
+       source /usr/lib/openfoam/openfoam2412/etc/bashrc
+       twoPhaseEulerFoamGK | tee -a log.simulation
+   ========================================================================== */
+
+application     twoPhaseEulerFoamGK; // Changed this to GK version, so runs Thijs his solver
+
+startFrom       latestTime; // Starts at furtest simulation time already made, set to startTime = 0, to start over again
+
+startTime       0; // not used in this case, not called upon
+
+stopAt          endTime;
+
+endTime         20; // in seconds, simulation time
+
+deltaT          1e-03; // how many time steps in that simulation time
+
+writeControl    runTime; // (What triggers the write)  now every simulated second ; or run timeSteps, then set every 500 also possible
+
+writeInterval   1; // (How often the trigger condition is met) write every 1 second. (writeInterval/deltaT) timesteps, so now only every 1000 timesteps information will be written
+
+purgeWrite      0; // keeps everything, otherwise wipes before run
+
+writeFormat     ascii;
+
+writePrecision  6; // decimal precision
+
+writeCompression off;
+
+timeFormat      general;
+
+timePrecision   12;
+
+runTimeModifiable on; // allows to change controlDict and system when running without interferring with simulation ; Changes are automatically picked up at the next time step
+
+adjustTimeStep yes;
+maxCo         0.5;     // was 0.9 in earlier notes
+maxAlphaCo    0.5;     // cap α-Courant
+maxDeltaT     1e-3;    // keep (or 5e-4 if you want extra safety)
+
+
+
+residualControl
+{
+    "(U|alpha).*"
+    {
+        tolerance 1e-4;
+        relTol    0;
+    }
+
+    p_rgh
+    {
+        tolerance 1e-4;
+        relTol    0;
+    }
+
+    "(Theta|k|epsilon).*"
+    {
+        tolerance 1e-4;
+        relTol    0;
+    }
+}
+
+
+
+functions
+{
+
+    fieldAverageGlobal
+    {
+        type          fieldAverage;
+        libs          ("libfieldFunctionObjects.so");
+        writeControl  writeTime;
+        window        2;
+        fields
+        (
+            U.particles     { mean on; prime2Mean on; base time; }
+            U.water           { mean on; prime2Mean on; base time; }
+            alpha.particles { mean on; prime2Mean on; base time; }
+            p               { mean on; prime2Mean on; base time; }
+        );
+    }
+
+    pressureDrop
+    {
+        type              pressureGradient;
+        functionObjectLibs ("libfieldFunctionObjects.so");
+        writeControl      runTime;
+        writeInterval     1;
+        log               true;
+        valueOutput       true;
+    }
+
+    //#includeFunc CourantNo
+    //#includeFunc residuals
+
+    alphaCourantNo
+    {
+        type          alphaCourantNo;
+        libs          ("libutilityFunctionObjects.so");
+        writeControl  runTime;
+        writeInterval 1;
+        log           yes;
+        writeFields   yes;
+        alpha         alpha.particles;
+    }
+
+    alphaParticlesVolume
+    {
+        type          fieldValue;
+        libs          ("libfieldFunctionObjects.so");
+        writeControl  runTime;
+        writeInterval 1;
+        regionType    domain;
+        operation     volIntegrate;
+        fields        (alpha.particles);
+    }
+
+    alphaWaterVolume
+    {
+        type          fieldValue;
+        libs          ("libfieldFunctionObjects.so");
+        writeControl  runTime;
+        writeInterval 1;
+        regionType    domain;
+        operation     volIntegrate;
+        fields        (alpha.water);
+    }
+
+    fieldMinMax_alpha
+    {
+        type          fieldMinMax;
+        libs          ("libfieldFunctionObjects.so");
+        fields        (alpha.particles);
+        writeControl  runTime;
+        writeInterval 10;
+        log           yes;
+    }
+
+}  
+
+
+
+
+
+
+// ************************************************************************* //
+

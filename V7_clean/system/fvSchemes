@@ -1,0 +1,134 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2412                                  |
+|   \\  /    A nd           | Web:      www.OpenFOAM.org                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "system";
+    object      fvSchemes;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+/* ============================================================================
+   File README — fvSchemes (v7_clean)
+   Purpose
+     - Defines spatial/temporal discretisation schemes for this case: time,
+       gradients, divergence, laplacian (diffusion), interpolation and face
+       normal gradients. These choices strongly affect stability and boundedness.
+
+   Audience & runtime
+     - Engineers on Windows 11 + WSL2 (basic CFD). Run inside the Apptainer
+       container and source OpenFOAM v2412 inside the shell.
+
+   How this file fits the pipeline
+     - Works alongside `fvSolution` (solvers/relaxation, PIMPLE) and `controlDict`
+       (time/run control). Bounded advection for the phase fraction is critical
+       for physical alpha in [0,1] and to avoid numerical “bleeding”.
+
+   When to edit (safe knobs)
+     - VERY conservative: Only consider tuning the limiter strength (e.g.
+       limitedLinear[ V ] coefficient) or switching `gradSchemes` to a more
+       diffusive option if you face oscillations on highly skewed meshes.
+
+   Do NOT change unless you know why
+     - The alpha advection schemes (bounded limitedLinear, upwind for `phir`).
+     - `default none;` in `divSchemes` (forces explicit choices to avoid surprises).
+     - `snGrad`/`laplacian` set to `uncorrected` (non-orthogonal effects are
+       handled via PIMPLE's `nNonOrthogonalCorrectors` in `fvSolution`).
+
+   Rationale (brief)
+     - First-order implicit Euler for time is robust for these transient steps
+       and matches the relaxation/PIMPLE strategy.
+     - Central `Gauss linear` gradients are accurate on moderate-quality meshes;
+       relaxation + non-orthogonal correctors mitigate oscillations.
+     - `limitedLinear`/`limitedLinearV` with coefficient 1 is TVD and bounded,
+       keeping alpha within [0,1] and damping overshoots in U.
+     - Diffusive stresses use `Gauss linear` on laplacian terms; `uncorrected`
+       face-normal gradients trade small accuracy for stability on these grids.
+
+   Placeholders to fill later
+     - User-editable list: which div terms users may relax/tighten if needed.
+     - Expected diagnostics impacted: alpha range checks; residual smoothness.
+
+   References
+     - See thesis (docs/thesis.pdf) for modelling context.
+   ========================================================================== */
+
+ddtSchemes
+{
+    // First-order implicit time stepping for robustness in transient runs.
+    default     Euler;
+}
+
+gradSchemes
+{
+    // Second-order central gradients; adequate with relaxation and PIMPLE.
+    default     Gauss linear;
+}
+
+divSchemes
+{
+    // Require explicit choices for all divergence terms to prevent accidental defaults.
+    default                         none;
+
+    // --- Phase fraction transport (critical for bounded alpha) ---
+    "div\(phi,alpha.*\)"            bounded Gauss limitedLinear 1;   // TVD limiter; keep alpha ∈ [0,1]
+    "div\(phir,alpha.*\)"           Gauss upwind;;                   // Relative flux term — upwind for stability
+
+    // --- Momentum advection (per-phase and generic U) ---
+    "div\(alphaRhoPhi.*,U.*\)"      Gauss limitedLinearV 1;         // Vector limiter to reduce overshoots
+    "div\(phi.*,U.*\)"              Gauss limitedLinearV 1;
+
+    // --- Energy/enthalpy and kinetic energy transport ---
+    "div\(alphaRhoPhi.*,(h|e).*\)"  Gauss limitedLinear 1;          // Scalar TVD limiter
+    "div\(alphaRhoPhi.*,K.*\)"      Gauss limitedLinear 1;
+    "div\(alphaPhi.*,p\)"           Gauss limitedLinear 1;
+
+    // --- Granular temperature (particles) ---
+    div(alphaRhoPhi.particles,Theta.particles) Gauss limitedLinear 1;
+
+    // --- Turbulence variables ---
+    "div\(alphaRhoPhi.*,(k|epsilon|omega).*\)"  Gauss limitedLinear 1;
+
+    // --- Viscous stress-like terms (explicit forms) ---
+    div((((alpha.water*thermo:rho.water)*nuEff.water)*dev2(T(grad(U.water))))) Gauss linear;
+
+    div((((thermo:rho.particles*nut.particles)*dev2(T(grad(U.particles))))+(((thermo:rho.particles*lambda.particles)*div(phi.particles))*I)))  Gauss linear;
+
+    div((((alpha.particles*thermo:rho.particles)*nuEff.particles)*dev2(T(grad(U.particles)))))  Gauss linear;
+}
+
+laplacianSchemes
+{
+    // Use uncorrected snGrad; non-orthogonality handled by PIMPLE correctors.
+    default     Gauss linear uncorrected;
+    bounded     Gauss linear uncorrected;
+}
+
+interpolationSchemes
+{
+    // Linear interpolation for face values; pairs well with limited div schemes.
+    default     linear;
+}
+
+snGradSchemes
+{
+    // Uncorrected face-normal gradient; consistent with `laplacianSchemes`.
+    default     uncorrected;
+    bounded     uncorrected;
+}
+
+wallDist
+{
+    // Standard wall-distance with meshWave; nRequired avoids warning spam.
+    method  meshWave;
+    nRequired   true;        // silences the “n requested...” warning
+}
+
+// ************************************************************************* //
